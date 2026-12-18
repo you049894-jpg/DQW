@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DQW すばやさ調整・こころ最適算出ツール</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">⚔️</div>
+        <div>
+          <h1>DQW すばやさ調整・こころ最適算出ツール</h1>
+          <p class="brand-sub">特級職枠ボーナス・永続すばやさ・こころ道反映 / 目標すばやさ＋ステータス最大化</p>
+        </div>
+      </div>
+      <nav class="main-nav" role="tablist">
+        <button class="nav-tab active" data-tab="simulator" role="tab" aria-selected="true">🎯 こころ算出</button>
+        <button class="nav-tab" data-tab="characters" role="tab" aria-selected="false">👤 キャラ設定</button>
+        <button class="nav-tab" data-tab="kokoro-db" role="tab" aria-selected="false">💎 こころ管理 <span id="navKokoroCount" class="badge-pill">0</span></button>
+        <button class="nav-tab" data-tab="guide" role="tab" aria-selected="false">📖 計算式・使い方</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== タブ1: シミュレーター ==================== -->
+    <section id="tab-simulator" class="tab-panel active">
+      <div class="sim-grid">
+        <!-- 左カラム: 条件設定 -->
+        <aside class="sim-sidebar">
+          <!-- 1. キャラクター選択（永続すばやさ） -->
+          <div class="card">
+            <div class="card-header">
+              <h2>1. キャラクター・永続すばやさ</h2>
+              <div style="display:flex;gap:4px;">
+                <button type="button" id="btnGotoCharTab" class="btn btn-xs btn-secondary" title="職業Lv・熟練度を詳しく設定">⚙️ 職Lv・熟練度</button>
+                <button type="button" id="btnAddChar" class="btn btn-xs btn-ghost" title="キャラを追加">＋ 追加</button>
+              </div>
+            </div>
+            <div id="charTabs" class="char-tabs"></div>
+            <div class="char-name-row">
+              <input type="text" id="inputCharName" class="input-sm" placeholder="キャラクター名">
+              <button type="button" id="btnDeleteChar" class="btn btn-xs btn-danger-ghost" title="このキャラを削除">削除</button>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="inputPermanentSpeed">
+                  すばやさ永続
+                  <span class="hint">キャラ固有の永続合計</span>
+                </label>
+                <input type="number" id="inputPermanentSpeed" min="0" max="999" value="95">
+              </div>
+              <div class="form-group">
+                <label for="inputBaseSpeed">
+                  基礎すばやさ
+                  <span class="hint" id="baseSpeedHint">職業ごとのデフォルト自動反映</span>
+                </label>
+                <input type="number" id="inputBaseSpeed" min="0" max="999" value="120">
+              </div>
+              <div class="form-group">
+                <label for="inputEquipSpeed">
+                  装備・アクセ（固定値）
+                  <span class="hint">武器/防具/アクセ等（心珠除く）</span>
+                </label>
+                <input type="number" id="inputEquipSpeed" min="0" max="999" value="0">
+              </div>
+              <div class="form-group">
+                <label for="inputSpeedPct">
+                  すばやさ %補正
+                  <span class="hint">心珠・装備等の合計%</span>
+                </label>
+                <div class="input-suffix">
+                  <input type="number" id="inputSpeedPct" min="-50" max="100" step="1" value="0">
+                  <span>%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. 職業・レベル・こころ枠・こころ道 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>2. 特級職・職業Lv・こころ道</h2>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="selectJob">職業（特級職）</label>
+                <select id="selectJob"></select>
+              </div>
+              <div class="form-group">
+                <label for="selectJobLevel">職業Lv / 最大コスト</label>
+                <select id="selectJobLevel"></select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label for="inputCustomMaxCost">
+                任意コスト制限（ほこら制限等・空欄で職業Lv準拠）
+              </label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="number" id="inputCustomMaxCost" min="1" max="2000" value="" placeholder="空欄＝職業Lvの最大コスト">
+                <label class="inline-check-label" style="white-space:nowrap;" title="ほこらのコスト制限など、こころの最大コスト+4/+10を含めない実コスト合計で制限します">
+                  <input type="checkbox" id="chkCustomCostRaw" checked>
+                  +4/+10無効
+                </label>
+              </div>
+            </div>
+            <div class="cost-options-row">
+              <label class="inline-check-label">
+                <input type="checkbox" id="chkIgnoreCostLimit">
+                コスト制限なし
+              </label>
+              <span class="cost-bonus-note" style="margin:0;">※通常Lv上限は白リュウ+10 / 他+4反映</span>
+            </div>
+
+            <!-- こころ枠プレビュー -->
+            <div class="slots-preview-box">
+              <div class="slots-preview-label">
+                <span>こころ枠構成（色一致</span>
+                <input type="number" id="inputBonusRate" class="input-inline-num" min="1.0" max="2.0" step="0.1" value="1.3">
+                <span>倍 / 白は専用倍率）</span>
+              </div>
+              <div id="jobSlotsDisplay" class="slot-badges-row"></div>
+              <!-- カスタム職業用スロット編集 -->
+              <div id="customSlotsEditor" class="custom-slots-editor hidden"></div>
+            </div>
+
+            <!-- 職業ごとのこころ道（全ステータス＆熟練度ボーナス反映） -->
+            <div class="kokorodo-box">
+              <div class="kokorodo-header">
+                <span class="kokorodo-title">こころ道（全ステ・熟練度反映）</span>
+                <span id="kokorodoProfBadge" class="kd-prof-badge"></span>
+              </div>
+              <div id="routeButtons" class="route-buttons"></div>
+              <div id="kokorodoSummaryBox" class="kd-summary-box"></div>
+              <div id="kokorodoCustomGrid" class="kd-custom-grid hidden"></div>
+              <div id="kokorodoManualWrap" class="form-group hidden" style="margin-bottom:0;margin-top:8px;">
+                <label for="inputKokorodoSpeed">
+                  こころ道 すばやさ加算値（カスタム職業用）
+                  <span class="hint" id="kokorodoRouteHint">手動設定</span>
+                </label>
+                <input type="number" id="inputKokorodoSpeed" min="0" max="500" value="0">
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. 目標すばやさ & 最大化ステータス -->
+          <div class="card card-accent">
+            <div class="card-header">
+              <h2>3. 目標すばやさ・最大化ステータス</h2>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="inputMinSpeed">
+                  目標すばやさ（下限）
+                  <span class="hint">この数値以上</span>
+                </label>
+                <input type="number" id="inputMinSpeed" min="0" max="3000" value="1000" placeholder="例: 1000">
+              </div>
+              <div class="form-group">
+                <label for="inputMaxSpeed">
+                  目標すばやさ（上限・任意）
+                  <span class="hint">行動順調整用（空欄可）</span>
+                </label>
+                <input type="number" id="inputMaxSpeed" min="0" max="3000" value="" placeholder="上限なし">
+              </div>
+            </div>
+
+            <!-- リアルタイム必要こころすばやさ表示 -->
+            <div class="speed-breakdown" id="speedBreakdown">
+              <div class="breakdown-row">
+                <span>こころ抜き合計</span>
+                <strong id="dispNonKokoroSpeed">400</strong>
+              </div>
+              <div class="breakdown-sub" id="dispBreakdownDetail">基礎220 + 永続95 + こころ道45 + 装備40</div>
+              <div class="breakdown-row highlight">
+                <span>こころ4枠で必要なすばやさ</span>
+                <strong id="dispRequiredKokoroSpeed">600 以上</strong>
+              </div>
+            </div>
+
+            <!-- 心珠（2枠）自動最適化設定 -->
+            <div class="shinju-box">
+              <div class="shinju-header">
+                <label class="inline-check-label" style="font-weight:700;color:var(--gold);">
+                  <input type="checkbox" id="chkShinjuAuto" checked>
+                  🔮 心珠（2枠）も込みで最適化
+                </label>
+              </div>
+              <div id="shinjuConfigGrid" class="shinju-config-grid">
+                <div class="form-group" style="margin:0;">
+                  <label for="selShinjuNormal">通常(+40)</label>
+                  <select id="selShinjuNormal">
+                    <option value="2" selected>2個まで</option>
+                    <option value="1">1個まで</option>
+                    <option value="0">使わない</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="selShinjuHargon">ハーゴン(+80)</label>
+                  <select id="selShinjuHargon">
+                    <option value="1" selected>1個まで</option>
+                    <option value="0">未所持/使わない</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                  <label for="selShinjuZoma">ゾーマ(+60)</label>
+                  <select id="selShinjuZoma">
+                    <option value="2" selected>2個まで</option>
+                    <option value="1">1個まで</option>
+                    <option value="0">未所持/使わない</option>
+                  </select>
+                </div>
+              </div>
+              <div class="shinju-note">※ハーゴン(+80)は覚醒/覚醒前ハーゴン装着時、ゾーマ(+60)は覚醒/覚醒前ゾーマ装着時に発動（覚醒前後の同時装着は不可）</div>
+            </div>
+
+            <div class="form-group">
+              <label for="selectTargetStat">最大にしたいステータス</label>
+              <select id="selectTargetStat"></select>
+            </div>
+
+            <div class="form-group">
+              <label for="selectTopK">表示件数</label>
+              <select id="selectTopK">
+                <option value="5">上位 5 件</option>
+                <option value="10" selected>上位 10 件</option>
+                <option value="20">上位 20 件</option>
+              </select>
+            </div>
+
+            <!-- 固定・除外こころ（検索式） -->
+            <details class="advanced-details" open>
+              <summary>必ず入れる・除外するこころ指定 <span id="constraintSummaryBadge" class="badge-pill hidden"></span></summary>
+              <div class="constraint-section">
+                <div class="constraint-block">
+                  <label for="inputSearchPin">必ず入れるこころ（固定・最大4つ）</label>
+                  <div class="search-picker-wrap">
+                    <input type="text" id="inputSearchPin" class="input-sm" placeholder="こころ名で検索してクリック追加..." autocomplete="off">
+                    <div id="pinSearchDropdown" class="search-dropdown hidden"></div>
+                  </div>
+                  <div id="pinnedChips" class="chip-list"></div>
+                </div>
+                <div class="constraint-block">
+                  <label for="inputSearchExclude">除外するこころ（他キャラ使用中など）</label>
+                  <div class="search-picker-wrap">
+                    <input type="text" id="inputSearchExclude" class="input-sm" placeholder="こころ名で検索してクリック追加..." autocomplete="off">
+                    <div id="excludeSearchDropdown" class="search-dropdown hidden"></div>
+                  </div>
+                  <div id="excludedChips" class="chip-list"></div>
+                  <button type="button" id="btnClearExcluded" class="btn btn-xs btn-ghost hidden" style="margin-top:6px;">除外をすべて解除</button>
+                </div>
+              </div>
+            </details>
+
+            <button type="button" id="btnSolve" class="btn btn-primary btn-block btn-lg">
+              ✨ 最適こころを算出する
+            </button>
+          </div>
+        </aside>
+
+        <!-- 右カラム: 算出結果 -->
+        <div class="sim-results">
+          <div id="resultHeader" class="result-header-bar">
+            <div>
+              <h2>算出結果</h2>
+              <p id="resultMeta" class="result-meta">左側の条件を設定して「最適こころを算出する」を押してください。</p>
+            </div>
+          </div>
+
+          <div id="resultAlert" class="alert hidden"></div>
+          <div id="resultsContainer" class="results-list">
+            <div class="empty-state">
+              <div class="empty-icon">🧭</div>
+              <h3>準備完了！</h3>
+              <p>キャラの永続すばやさ・特級職・こころ道・目標すばやさ・最大化したいステータスを選んで算出ボタンを押すと、枠ボーナス（×1.3・小数点以下切り上げ）を加味した最適なこころ4枠の組み合わせを提案します。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== タブ2: キャラ設定 ==================== -->
+    <section id="tab-characters" class="tab-panel">
+      <div class="card">
+        <div class="db-toolbar">
+          <div class="db-toolbar-left">
+            <h2>👤 キャラクター設定（永続・特級職Lv・上級職熟練度）</h2>
+            <p class="muted">キャラごとにすばやさ永続・全特級職のレベル・上級職熟練度を設定して自動保存します。こころ道ボーナスやコスト上限に即反映されます。</p>
+          </div>
+          <div class="db-toolbar-actions">
+            <button type="button" id="btnCharPageAdd" class="btn btn-primary">＋ キャラ追加</button>
+            <button type="button" id="btnCharPageDelete" class="btn btn-danger-ghost">このキャラを削除</button>
+          </div>
+        </div>
+
+        <div id="charPageTabs" class="char-tabs" style="margin-bottom:14px;"></div>
+
+        <div class="char-settings-layout">
+          <!-- 基本＆永続すばやさ -->
+          <div class="char-settings-box">
+            <h3>基本情報・すばやさ永続</h3>
+            <div class="form-group">
+              <label for="charPageName">キャラクター名</label>
+              <input type="text" id="charPageName" placeholder="キャラクター名">
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="charPagePermSpeed">すばやさ永続 <span class="hint">キャラ固有の合計</span></label>
+                <input type="number" id="charPagePermSpeed" min="0" max="999" value="95">
+              </div>
+              <div class="form-group">
+                <label for="charPageBaseSpeed">基礎すばやさ <span class="hint">現在の職業の素ステ</span></label>
+                <input type="number" id="charPageBaseSpeed" min="0" max="999" value="120">
+              </div>
+            </div>
+          </div>
+
+          <!-- 上級職の熟練度 -->
+          <div class="char-settings-box">
+            <div class="char-box-head">
+              <h3>上級職の熟練度（こころ道練度ボーナス用）</h3>
+              <div class="quick-btn-row">
+                <button type="button" id="btnAllProf10" class="btn btn-xs btn-secondary">全練度10</button>
+                <button type="button" id="btnAllProf9" class="btn btn-xs btn-secondary">全練度9</button>
+                <button type="button" id="btnAllProf0" class="btn btn-xs btn-ghost">全0</button>
+              </div>
+            </div>
+            <p class="muted" style="margin-bottom:10px;">練度2・4・6・8・9以上でこころ道の追加ステータスボーナスが自動で加算されます。</p>
+            <div id="charProficienciesGrid" class="prof-grid"></div>
+          </div>
+        </div>
+
+        <!-- 特級職ごとのレベル -->
+        <div class="char-settings-box" style="margin-top:16px;">
+          <div class="char-box-head">
+            <h3>特級職ごとのレベル（最大コスト＆こころ道解放に自動連動）</h3>
+            <div class="quick-btn-row">
+              <button type="button" id="btnAllJobsLv95" class="btn btn-xs btn-secondary">全職Lv95</button>
+              <button type="button" id="btnAllJobsLv80" class="btn btn-xs btn-secondary">全職Lv80</button>
+              <button type="button" id="btnAllJobsLv70" class="btn btn-xs btn-secondary">全職Lv70</button>
+            </div>
+          </div>
+          <div id="charJobLevelsGrid" class="job-levels-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== タブ3: こころ管理 ==================== -->
+    <section id="tab-kokoro-db" class="tab-panel">
+      <div class="card">
+        <div class="db-toolbar">
+          <div class="db-toolbar-left">
+            <h2>こころ図鑑・所持管理</h2>
+            <p class="muted">所持チェックをONにしたこころのみが算出対象になります。編集内容はブラウザに自動保存されます。</p>
+          </div>
+          <div class="db-toolbar-actions">
+            <button type="button" id="btnNewKokoro" class="btn btn-primary">＋ 新規こころ追加</button>
+            <button type="button" id="btnExportJson" class="btn btn-secondary">JSON書出</button>
+            <button type="button" id="btnImportJson" class="btn btn-secondary">JSON読込</button>
+            <button type="button" id="btnExportCsv" class="btn btn-secondary">CSV書出</button>
+            <button type="button" id="btnImportCsv" class="btn btn-secondary">CSV読込</button>
+            <button type="button" id="btnResetPreset" class="btn btn-danger-ghost">プリセット初期化</button>
+            <input type="file" id="fileImportJson" accept=".json" class="hidden">
+            <input type="file" id="fileImportCsv" accept=".csv,text/csv" class="hidden">
+          </div>
+        </div>
+
+        <div class="db-filters">
+          <input type="text" id="dbSearch" class="input-search" placeholder="こころ名で検索...">
+          <select id="dbColorFilter">
+            <option value="all">すべての色</option>
+            <option value="red">赤</option>
+            <option value="blue">青</option>
+            <option value="yellow">黄</option>
+            <option value="purple">紫</option>
+            <option value="green">緑</option>
+            <option value="black">黒</option>
+            <option value="white">白</option>
+            <option value="rainbow">虹</option>
+          </select>
+          <select id="dbGradeFilter">
+            <option value="all">すべてのグレード</option>
+            <option value="S+">S+（覚醒）のみ</option>
+            <option value="S">S のみ</option>
+          </select>
+          <select id="dbOwnedFilter">
+            <option value="all">すべて表示</option>
+            <option value="owned">所持のみ</option>
+            <option value="unowned">未所持のみ</option>
+          </select>
+          <select id="dbSortBy">
+            <option value="speed_desc">すばやさ高い順</option>
+            <option value="str_desc">ちから高い順</option>
+            <option value="atkMag_desc">攻魔高い順</option>
+            <option value="healMag_desc">回魔高い順</option>
+            <option value="hp_desc">HP高い順</option>
+            <option value="cost_desc">コスト高い順</option>
+            <option value="name_asc">名前順</option>
+          </select>
+          <div class="db-bulk-btns">
+            <button type="button" id="btnOwnAll" class="btn btn-xs btn-ghost">表示中を全所持</button>
+            <button type="button" id="btnUnownAll" class="btn btn-xs btn-ghost">表示中を全解除</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="kokoro-table">
+            <thead>
+              <tr>
+                <th class="col-own">所持</th>
+                <th>こころ名</th>
+                <th class="col-color">色</th>
+                <th class="num">コスト</th>
+                <th class="num">HP</th>
+                <th class="num">MP</th>
+                <th class="num">ちから</th>
+                <th class="num">守備</th>
+                <th class="num">攻魔</th>
+                <th class="num">回魔</th>
+                <th class="num highlight-col">すばやさ</th>
+                <th class="num">きようさ</th>
+                <th class="col-actions">操作</th>
+              </tr>
+            </thead>
+            <tbody id="kokoroTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== タブ3: 計算式・使い方 ==================== -->
+    <section id="tab-guide" class="tab-panel">
+      <div class="card guide-card">
+        <h2>計算式・仕様ガイド</h2>
+        <div class="guide-grid">
+          <div class="guide-block">
+            <h3>1. すばやさ計算式</h3>
+            <p>キャラクターの最終すばやさは以下の式で算出されます。</p>
+            <pre class="formula-box">こころ抜き合計 = 基礎すばやさ + 永続すばやさ + こころ道すばやさ + 装備固定値 + 心珠
+各枠の有効値   = ceil((こころ基礎値 + 追い覚醒値) × 枠倍率) + プラ魂値
+こころ4枠合計  = Σ 各枠の有効値
+最終すばやさ   = floor((こころ抜き合計 + こころ4枠合計) × (1 + すばやさ%補正 / 100))</pre>
+            <ul>
+              <li>枠一致時（同色または虹枠）のボーナスはデフォルト <strong>1.3倍（小数点以下切り上げ）</strong> です。</li>
+              <li><strong>2色こころ</strong>は、2色のうちどちらか一方の色が枠と一致すれば色一致ボーナスが適用されます。</li>
+              <li><strong>S+（覚醒こころ）</strong>では、各こころごとに「<strong>追い覚醒</strong>（基礎値に加算→枠ボーナス対象）」と「<strong>プラ魂・ウラ魂</strong>（枠ボーナス反映後に全ステータスへ単純加算）」を個別に設定できます。</li>
+              <li><strong>最大コスト上限</strong>は、選択した職業Lvの最大コストに、装備したこころのコスト増加効果（白のリュウちゃん(覚醒)は<code>+10</code>、その他はすべて<code>+4</code>）を加算して判定します。</li>
+              <li><strong>白いこころ（特級職）</strong>は専用の枠別倍率（小数点以下切り上げ）で計算します：赤＝力2倍 / 黄＝守2倍 / 紫＝攻魔2倍 / 緑＝回魔2倍 / 青＝素早2倍 / 虹・白＝全ステ1.15倍 / 黒＝なし / 2色枠（例:赤・黄）＝各対応ステ1.5倍 / 通常色＋黒＝対応ステのみ1.5倍 / 通常色＋白＝対応ステ1.65倍・他1.15倍。</li>
+              <li><strong>こころ道</strong>は全11特級職のLv1〜Lv90の全8ステータス＋上級職熟練度ボーナスを収録しており、「自動最適」を選ぶとこころ4枠とこころ道の左右ルートを同時に最適化します。</li>
+              <li><strong>心珠（2枠）の自動最適化</strong>：通常すばやさ心珠（+40・最大2個）、ハーゴン心珠（+80・最大1個／「邪神官ハーゴン(覚醒)」または「大神官ハーゴン」装着時に発動）、ゾーマ心珠（+60・最大2個／「闇の大魔王ゾーマ(覚醒)」または「ゾーマ」装着時に発動）を加味して、目標ステータス最大かつ自由枠をなるべく残せる推奨心珠を提示します。</li>
+              <li><strong>結果からの個別除外</strong>：算出結果のこころ写真をクリックすると、そのこころだけを除外リストへ追加（または即再計算）・必須指定できます。</li>
+              <li>同名モンスターのこころは1キャラに重複装備できないため、自動的に異なる4つを選出します。</li>
+            </ul>
+          </div>
+          <div class="guide-block">
+            <h3>2. 行動順調整（1.15倍ルールなど）のコツ</h3>
+            <ul>
+              <li><strong>目標すばやさ（下限・上限）</strong>の両方を指定することで、「パーティ内2番手に行動させるため 1100〜1180 の間に収めたい」といった精密な調整が可能です。</li>
+              <li>算出結果カードの <strong>「この4つを除外に追加」</strong> ボタンを押すと、そのまま次のキャラの編成時に使用済みこころを除外して連続シミュレーションできます。</li>
+            </ul>
+          </div>
+          <div class="guide-block">
+            <h3>3. キャラクター永続・こころ道の保存</h3>
+            <ul>
+              <li><strong>キャラクターごと</strong>に「すばやさ永続」「基礎すばやさ」「装備固定値」「%補正」を自動保存します。</li>
+              <li><strong>職業 × こころ道ルートごと</strong>にこころ道のすばやさ加算値を個別保存します。ご自身のこころ道育成状況に合わせて数値を入力しておけば、職業切り替え時に自動反映されます。</li>
+            </ul>
+          </div>
+          <div class="guide-block">
+            <h3>4. こころデータのCSV形式</h3>
+            <p>Excelやスプレッドシートで管理しているこころリストを以下のヘッダー形式でCSVインポートできます。</p>
+            <pre class="formula-box">name,color,cost,hp,mp,str,def,atkMag,healMag,speed,dex,owned
+エスターク,red,162,168,68,165,96,35,35,112,118,true</pre>
+            <p class="muted">※ color は <code>red / blue / yellow / purple / green / black / white</code> または日本語（<code>赤 / 青 / 黄 / 紫 / 緑 / 黒 / 白</code>）に対応しています。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- こころ追加・編集モーダル -->
+  <div id="kokoroModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modalTitle">こころを追加</h3>
+        <button type="button" id="btnCloseModal" class="btn-icon" aria-label="閉じる">✕</button>
+      </div>
+      <form id="kokoroForm">
+        <input type="hidden" id="editKokoroId">
+        <div class="modal-image-picker">
+          <div class="modal-image-preview-box">
+            <img id="fImagePreview" src="" alt="こころ写真プレビュー" class="hidden">
+            <span id="fImagePlaceholder" class="modal-image-placeholder">写真なし</span>
+          </div>
+          <div class="modal-image-controls">
+            <label style="margin:0 0 4px;font-weight:700;font-size:0.82rem;color:var(--text-main);">こころアイコン写真（任意）</label>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+              <button type="button" id="btnPickKokoroImage" class="btn btn-xs btn-secondary">📷 写真を選択</button>
+              <button type="button" id="btnClearKokoroImage" class="btn btn-xs btn-ghost hidden">✕ 写真をクリア</button>
+              <input type="file" id="fImageFile" accept="image/*" class="hidden">
+            </div>
+            <span class="hint" style="margin-top:4px;display:block;">画像ファイル選択、またはモーダル内で <strong>Ctrl+V</strong> でスクショを直接貼り付けできます（自動で正方形リサイズ保存）</span>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="fName">こころ名 *</label>
+            <input type="text" id="fName" required placeholder="例: エスターク">
+          </div>
+          <div class="form-group">
+            <label for="fColor">色1 *</label>
+            <select id="fColor" required>
+              <option value="red">赤</option>
+              <option value="blue">青</option>
+              <option value="yellow">黄</option>
+              <option value="purple">紫</option>
+              <option value="green">緑</option>
+              <option value="black">黒</option>
+              <option value="white">白</option>
+              <option value="rainbow">虹</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fColor2">色2（2色こころ用・任意）</label>
+            <select id="fColor2">
+              <option value="">なし（単色）</option>
+              <option value="red">赤</option>
+              <option value="blue">青</option>
+              <option value="yellow">黄</option>
+              <option value="purple">紫</option>
+              <option value="green">緑</option>
+              <option value="black">黒</option>
+              <option value="white">白</option>
+              <option value="rainbow">虹</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fCost">コスト</label>
+            <input type="number" id="fCost" min="1" max="300" value="150" required>
+          </div>
+          <div class="form-group">
+            <label for="fSpeed">すばやさ *</label>
+            <input type="number" id="fSpeed" min="0" max="500" value="100" required>
+          </div>
+          <div class="form-group">
+            <label for="fHp">さいだいHP</label>
+            <input type="number" id="fHp" min="0" max="500" value="120" required>
+          </div>
+          <div class="form-group">
+            <label for="fMp">さいだいMP</label>
+            <input type="number" id="fMp" min="0" max="500" value="60" required>
+          </div>
+          <div class="form-group">
+            <label for="fStr">ちから</label>
+            <input type="number" id="fStr" min="0" max="500" value="100" required>
+          </div>
+          <div class="form-group">
+            <label for="fDef">みのまもり</label>
+            <input type="number" id="fDef" min="0" max="500" value="80" required>
+          </div>
+          <div class="form-group">
+            <label for="fAtkMag">こうげき魔力</label>
+            <input type="number" id="fAtkMag" min="0" max="500" value="40" required>
+          </div>
+          <div class="form-group">
+            <label for="fHealMag">かいふく魔力</label>
+            <input type="number" id="fHealMag" min="0" max="500" value="40" required>
+          </div>
+          <div class="form-group">
+            <label for="fDex">きようさ</label>
+            <input type="number" id="fDex" min="0" max="500" value="100" required>
+          </div>
+          <div class="form-group">
+            <label for="fGrade">グレード</label>
+            <select id="fGrade">
+              <option value="S">S（通常）</option>
+              <option value="S+">S+（覚醒こころ）</option>
+            </select>
+          </div>
+          <div class="form-group checkbox-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="fOwned" checked>
+              所持している（算出対象に含める）
+            </label>
+          </div>
+        </div>
+
+        <!-- S+（覚醒こころ）専用：追い覚醒・プラ魂設定 -->
+        <div id="splusBonusSection" class="splus-bonus-section hidden">
+          <div class="splus-block">
+            <h4>🔥 追い覚醒ステータス加算 <span class="hint">（基礎値に加算 → 枠ボーナス×1.3の対象）</span></h4>
+            <div class="form-grid-4">
+              <div class="form-group"><label for="oiHp">HP</label><input type="number" id="oiHp" min="0" max="200" value="0"></div>
+              <div class="form-group"><label for="oiMp">MP</label><input type="number" id="oiMp" min="0" max="200" value="0"></div>
+              <div class="form-group"><label for="oiStr">ちから</label><input type="number" id="oiStr" min="0" max="200" value="0"></div>
+              <div class="form-group"><label for="oiDef">守備</label><input type="number" id="oiDef" min="0" max="200" value="0"></div>
+              <div class="form-group"><label for="oiAtkMag">攻魔</label><input type="number" id="oiAtkMag" min="0" max="200" value="0"></div>
+              <div class="form-group"><label for="oiHealMag">回魔</label><input type="number" id="oiHealMag" min="0" max="200" value="0"></div>
+              <div class="form-group"><label for="oiSpeed">すばやさ</label><input type="number" id="oiSpeed" min="0" max="200" value="0"></div>
+              <div class="form-group"><label for="oiDex">きようさ</label><input type="number" id="oiDex" min="0" max="200" value="0"></div>
+            </div>
+          </div>
+          <div class="splus-block">
+            <h4>💠 プラ魂・ウラ魂 <span class="hint">（枠ボーナス反映後に全ステータスへそのまま単純加算）</span></h4>
+            <div class="form-group" style="margin-bottom:0;max-width:220px;">
+              <label for="psAll">加算値（全ステータス共通）</label>
+              <input type="number" id="psAll" min="0" max="200" value="0" placeholder="例: 25">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btnCancelModal" class="btn btn-secondary">キャンセル</button>
+          <button type="submit" class="btn btn-primary">保存する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 結果こころクリック時の個別アクションモーダル -->
+  <div id="kokoroActionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kokoroActionTitle">
+    <div class="modal-content modal-sm">
+      <div class="modal-header">
+        <h3 id="kokoroActionTitle">こころ操作</h3>
+        <button type="button" id="btnCloseActionModal" class="btn-icon" aria-label="閉じる">✕</button>
+      </div>
+      <div id="kokoroActionBody" class="kokoro-action-body"></div>
+      <div class="kokoro-action-buttons">
+        <button type="button" id="btnActionExcludeResolve" class="btn btn-danger btn-block">🚫 このこころを除外してすぐ再計算</button>
+        <button type="button" id="btnActionExcludeOnly" class="btn btn-secondary btn-block">🚫 除外リストに追加する</button>
+        <button type="button" id="btnActionPinOnly" class="btn btn-secondary btn-block">📌 必ず入れる（固定）に追加する</button>
+        <button type="button" id="btnActionCancel" class="btn btn-ghost btn-block">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="data.js"></script>
+  <script src="solver.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
